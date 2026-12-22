@@ -99,7 +99,7 @@
       if (form._honey && form._honey.value) return;
       btn.disabled = true; btn.textContent = T.sending; msg.className = 'form-msg';
       try {
-        var res = await fetch('https://formsubmit.co/ajax/hola@propii.mx', {
+        var res = await fetch('https://formsubmit.co/ajax/6b4a4f115e69142621742cfca9a13c67', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify(Object.fromEntries(new FormData(form)))

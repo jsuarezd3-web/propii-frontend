@@ -266,7 +266,7 @@
   <div id="qrcode"></div>
   <div class="qr-url" id="qr-url-text"></div>
   <button onclick="guardarQR()" class="btn-dashboard" style="background:#F7931E; margin-bottom:0.8rem;">Guardar imagen del QR</button>
-  <a href="dashboard.html" class="btn-dashboard">Ver mi dashboard</a>
+  <a href="worker-dashboard.html" class="btn-dashboard">Ver mi dashboard</a>
 </div>
 
 <!-- SUCCESS EMPRESA -->
@@ -366,7 +366,7 @@ async function registrarTrabajador() {
     const res = await fetch(`${BACKEND}/workers/onboard`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ full_name, first_name, last_name, email, role, hotel_or_place, phone, fecha_nacimiento, numero_exterior, calle, colonia, ciudad, codigo_postal, clabe, rfc, mensaje_agradecimiento })
+      body: JSON.stringify({ full_name, first_name, last_name, email, role, hotel_or_place, phone, fecha_nacimiento, numero_exterior, calle, colonia, ciudad, codigo_postal, clabe, rfc, mensaje_agradecimiento, password })
     });
     const data = await res.json();
     if (!res.ok) {
@@ -374,11 +374,6 @@ async function registrarTrabajador() {
       btn.disabled = false; btn.textContent = 'Crear cuenta y obtener QR'; return;
     }
     const workerId = data.worker_id;
-    await fetch(`${BACKEND}/workers/set-password`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
     if (data.onboarding_url) {
       window.location.href = data.onboarding_url;
     } else {
