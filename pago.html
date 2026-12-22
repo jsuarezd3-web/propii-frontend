@@ -89,7 +89,7 @@
 
         <div class="custom-wrap">
           <span class="custom-prefix">$</span>
-          <input class="custom-input" id="custom-amount" type="number" min="1" placeholder="Otro monto" oninput="clearSelected(); updatePaymentRequest();" />
+          <input class="custom-input" id="custom-amount" type="number" min="20" placeholder="Otro monto" oninput="clearSelected(); updatePaymentRequest();" />
         </div>
         <div class="currency-note" id="lbl-currency-note">Todos los montos en pesos mexicanos (MXN)</div>
 
@@ -232,7 +232,7 @@ function clearSelected() {
 function updatePaymentRequest() {
   const custom = document.getElementById('custom-amount').value;
   const amount = parseFloat(custom);
-  if (paymentRequest && amount >= 10) {
+  if (paymentRequest && amount >= 20) {
     paymentRequest.update({ total: { label: 'Total', amount: Math.round((amount + CARGO_SERVICIO) * 100) } });
   }
   updatePayBtn();
@@ -297,8 +297,8 @@ async function handlePay() {
   const custom = document.getElementById('custom-amount').value;
   const amount = parseFloat(custom || selectedAmount);
 
-  if (!amount || amount < 10) {
-    document.getElementById('card-errors').textContent = 'El monto mínimo es $10 MXN';
+  if (!amount || amount < 20) {
+    document.getElementById('card-errors').textContent = 'El monto mínimo es $20 MXN';
     return;
   }
 
