@@ -210,6 +210,9 @@ async function cargarDashboard() {
   dashboardData = await res.json();
   document.getElementById('worker-name').textContent = dashboardData.worker.full_name;
   document.getElementById('worker-role').textContent = dashboardData.worker.role + ' · ' + dashboardData.worker.hotel_or_place;
+  const rolLower = (dashboardData.worker.role || '').toLowerCase();
+  const retiroDiario = ['empacador', 'gasolinero', 'car wash'].some(r => rolLower.includes(r));
+  document.getElementById('next-deposit').textContent = retiroDiario ? 'Todos los días en tu cuenta bancaria' : 'Cada jueves en tu cuenta bancaria';
   document.getElementById('loading').style.display = 'none';
   document.getElementById('content').style.display = 'block';
   mostrarDashboard();
