@@ -194,7 +194,8 @@ async function login() {
       if (tipo === 'trabajador') {
         localStorage.setItem('propii_token', data.access_token);
         localStorage.setItem('propii_worker_id', data.worker_id);
-        window.location.href = 'dashboard.html';
+        localStorage.setItem('propii_worker_name', data.full_name || '');
+        window.location.href = 'worker-dashboard.html';
       } else {
         localStorage.setItem('propii_hotel_token', data.access_token);
         localStorage.setItem('propii_hotel_id', data.hotel_id);
