@@ -316,6 +316,8 @@
 </div>
 
 <script>
+function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
 const BACKEND = 'https://propii-production.up.railway.app';
 let token = localStorage.getItem('propii_hotel_token');
 let hotelId = localStorage.getItem('propii_hotel_id');
@@ -414,7 +416,7 @@ function renderPeriodo(periodo) {
   }
 
   listEl.innerHTML = sorted.map((w, i) => {
-    const initials = w.nombre.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+    const initials = escapeHtml(w.nombre).split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
     const barPct = maxMonto > 0 ? Math.round((w.total_mxn / maxMonto) * 100) : 0;
     const medal = i < 3 ? medals[i] : `<span style="font-size:12px;color:#9ca3af;">${i+1}</span>`;
     const activeBadge = w.total_mxn > 0
@@ -426,8 +428,8 @@ function renderPeriodo(periodo) {
         <div class="rank">${medal}</div>
         <div class="worker-avatar">${initials}</div>
         <div class="worker-info">
-          <div class="worker-name">${w.nombre} ${activeBadge}</div>
-          <div class="worker-role">${w.rol || ''}</div>
+          <div class="worker-name">${escapeHtml(w.nombre)} ${activeBadge}</div>
+          <div class="worker-role">${escapeHtml(w.rol)}</div>
           <div class="worker-bar-wrap">
             <div class="worker-bar" style="width:${barPct}%"></div>
           </div>
@@ -502,7 +504,7 @@ function agregarFilaEmpleado() {
   div.id = `fila-emp-${id}`;
 
   const opts = workersLista.map(w =>
-    `<option value="${w.id}">${w.nombre} (${w.rol || 'Sin rol'})</option>`
+    `<option value="${Number(w.id)}">${escapeHtml(w.nombre)} (${escapeHtml(w.rol || 'Sin rol')})</option>`
   ).join('');
 
   div.innerHTML = `
