@@ -169,9 +169,13 @@
         <input type="text" id="t-numero_exterior" placeholder="123">
       </div>
       <div class="input-group">
-        <label>Código postal</label>
-        <input type="text" id="t-codigo_postal" placeholder="64000">
+        <label>Número int. (opcional)</label>
+        <input type="text" id="t-numero_interior" placeholder="Ej. 4B">
       </div>
+    </div>
+    <div class="input-group">
+      <label>Código postal</label>
+      <input type="text" id="t-codigo_postal" placeholder="64000" inputmode="numeric">
     </div>
     <div class="row2">
       <div class="input-group">
@@ -183,15 +187,24 @@
         <input type="text" id="t-ciudad" placeholder="Monterrey">
       </div>
     </div>
+    <div class="input-group">
+      <label>Estado</label>
+      <select id="t-estado">
+        <option value="">Selecciona tu estado</option>
+        <option>Aguascalientes</option><option>Baja California</option><option>Baja California Sur</option><option>Campeche</option><option>Chiapas</option><option>Chihuahua</option><option>Ciudad de México</option><option>Coahuila</option><option>Colima</option><option>Durango</option><option>Estado de México</option><option>Guanajuato</option><option>Guerrero</option><option>Hidalgo</option><option>Jalisco</option><option>Michoacán</option><option>Morelos</option><option>Nayarit</option><option>Nuevo León</option><option>Oaxaca</option><option>Puebla</option><option>Querétaro</option><option>Quintana Roo</option><option>San Luis Potosí</option><option>Sinaloa</option><option>Sonora</option><option>Tabasco</option><option>Tamaulipas</option><option>Tlaxcala</option><option>Veracruz</option><option>Yucatán</option><option>Zacatecas</option>
+      </select>
+    </div>
 
     <div class="section-divider">Datos bancarios y fiscales</div>
     <div class="input-group">
       <label>CLABE interbancaria</label>
-      <input type="text" id="t-clabe" placeholder="18 dígitos">
+      <input type="text" id="t-clabe" placeholder="18 dígitos" inputmode="numeric">
+      <div class="hint">Aquí te depositamos tus propinas. La encuentras en la app de tu banco.</div>
     </div>
     <div class="input-group">
       <label>RFC</label>
-      <input type="text" id="t-rfc" placeholder="Ej. GALO900101ABC">
+      <input type="text" id="t-rfc" placeholder="Ej. GALO900101AB1" maxlength="13">
+      <div class="hint">13 caracteres, con homoclave. Si no lo tienes, lo sacas gratis en sat.gob.mx con tu CURP.</div>
     </div>
 
     <div class="section-divider">Contraseña</div>
@@ -310,8 +323,13 @@ function validarCLABE(clabe) {
   return null;
 }
 function validarRFC(rfc) {
-  if (!rfc) return null;
-  return /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/i.test(rfc) ? null : 'El RFC no tiene un formato válido. Ejemplo: GALO900101ABC';
+  return /^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/i.test(rfc) ? null : 'El RFC debe tener 13 caracteres, con homoclave. Ejemplo: GALO900101AB1';
+}
+function esMayorDeEdad(fecha) {
+  const n = new Date(fecha + 'T00:00:00'), h = new Date();
+  let e = h.getFullYear() - n.getFullYear();
+  if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) e--;
+  return e >= 18;
 }
 function validarTelefono(tel) {
   const limpio = tel.replace(/[\s\+\-\(\)]/g, '');
@@ -336,21 +354,22 @@ async function registrarTrabajador() {
   const colonia = document.getElementById('t-colonia').value.trim();
   const ciudad = document.getElementById('t-ciudad').value.trim();
   const codigo_postal = document.getElementById('t-codigo_postal').value.trim();
+  const numero_interior = document.getElementById('t-numero_interior').value.trim();
+  const estado = document.getElementById('t-estado').value;
   const clabe = document.getElementById('t-clabe').value.replace(/\s/g, '');
-  const rfc = document.getElementById('t-rfc').value.trim();
+  const rfc = document.getElementById('t-rfc').value.trim().toUpperCase();
   const mensaje_agradecimiento = document.getElementById('t-mensaje').value.trim();
   const full_name = `${first_name} ${last_name}`.trim();
   const errEl = document.getElementById('t-error-msg');
 
-  if (!first_name || !last_name || !email || !phone || !role || !hotel_or_place || !password || !fecha_nacimiento || !calle || !colonia || !ciudad || !codigo_postal) {
+  if (!first_name || !last_name || !email || !phone || !role || !hotel_or_place || !password || !fecha_nacimiento || !calle || !numero_exterior || !colonia || !ciudad || !estado || !codigo_postal || !clabe || !rfc) {
     errEl.textContent = 'Por favor llena todos los campos obligatorios.'; return;
   }
   if (password.length < 6) { errEl.textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
 
-  if (clabe) {
-    const eClabe = validarCLABE(clabe);
-    if (eClabe) { errEl.textContent = eClabe; return; }
-  }
+  if (!esMayorDeEdad(fecha_nacimiento)) { errEl.textContent = 'Debes ser mayor de edad para recibir propinas en Propii.'; return; }
+  const eClabe = validarCLABE(clabe);
+  if (eClabe) { errEl.textContent = eClabe; return; }
   const eRFC = validarRFC(rfc);
   if (eRFC) { errEl.textContent = eRFC; return; }
   const eTel = validarTelefono(phone);
@@ -367,11 +386,11 @@ async function registrarTrabajador() {
     const res = await fetch(`${BACKEND}/workers/onboard`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ full_name, first_name, last_name, email, role, hotel_or_place, phone, fecha_nacimiento, numero_exterior, calle, colonia, ciudad, codigo_postal, clabe, rfc, mensaje_agradecimiento, password })
+      body: JSON.stringify({ full_name, first_name, last_name, email, role, hotel_or_place, phone, fecha_nacimiento, numero_exterior, numero_interior, calle, colonia, ciudad, estado, codigo_postal, clabe, rfc, mensaje_agradecimiento, password })
     });
     const data = await res.json();
     if (!res.ok) {
-      errEl.textContent = data.detail || 'Error al crear la cuenta.';
+      errEl.textContent = (typeof data.detail === 'string' ? data.detail : null) || 'Revisa tus datos e intenta de nuevo.';
       btn.disabled = false; btn.textContent = 'Crear cuenta y obtener QR'; return;
     }
     const workerId = data.worker_id;

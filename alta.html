@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Propii — Activa tus propinas</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', -apple-system, sans-serif; background: #0a1628; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem 1.2rem; }
+    .logo { margin-bottom: 1.6rem; }
+    .logo img { height: 70px; }
+    .card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 24px; padding: 2rem; width: 100%; max-width: 480px; }
+    .card h2 { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.4rem; }
+    .card .sub { color: rgba(255,255,255,0.6); font-size: 0.9rem; margin-bottom: 1.5rem; line-height: 1.45; }
+    .input-group { margin-bottom: 1rem; }
+    .input-group label { display: block; font-size: 0.85rem; color: rgba(255,255,255,0.6); margin-bottom: 0.4rem; }
+    .input-group input, .input-group select { width: 100%; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 0.75rem 1rem; color: #fff; font-size: 0.95rem; outline: none; font-family: inherit; }
+    .input-group select option { background: #0d2444; }
+    .input-group input:focus, .input-group select:focus { border-color: #F7931E; }
+    .consent { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.82rem; color: rgba(255,255,255,0.75); line-height: 1.45; margin: 1rem 0 0.4rem; cursor: pointer; }
+    .consent input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: #F7931E; }
+    .consent a { color: #F7931E; }
+    .btn { width: 100%; background: #F7931E; color: #fff; border: none; padding: 0.9rem; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 0.8rem; font-family: inherit; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .error { color: #f87171; font-size: 0.85rem; margin-top: 0.6rem; text-align: center; min-height: 1em; }
+    .pasos { font-size: 0.8rem; color: rgba(255,255,255,0.45); margin-top: 1.2rem; line-height: 1.5; text-align: center; }
+  </style>
+</head>
+<body>
+<div class="logo"><img src="logo.png" alt="Propii"></div>
+
+<div class="card">
+  <h2 id="titulo">Activa tus propinas</h2>
+  <p class="sub" id="sub">Cargando…</p>
+  <div id="form" style="display:none">
+    <div id="campos"></div>
+    <label class="consent"><input type="checkbox" id="acepto-cobros"><span>Acepto las <a href="/comisiones" target="_blank" rel="noopener">comisiones y cobros</a> de Propii.</span></label>
+    <label class="consent"><input type="checkbox" id="acepto-privacidad"><span>He leído el <a href="/aviso-de-privacidad" target="_blank" rel="noopener">Aviso de privacidad</a> y doy mi consentimiento expreso para el tratamiento de mis datos personales, incluidos mis datos financieros (CLABE) y fiscales (RFC).</span></label>
+    <button class="btn" id="btn" onclick="enviar()">Continuar</button>
+    <p class="error" id="err"></p>
+    <p class="pasos">Después te llevamos a Stripe, nuestro procesador de pagos, para tomar una foto de tu INE y aceptar sus términos. Tus demás datos ya irán llenos.</p>
+  </div>
+</div>
+
+<script src="kyc-form.js"></script>
+<script>
+const BACKEND = 'https://propii-production.up.railway.app';
+const q = new URLSearchParams(location.search);
+const w = q.get('w'), s = q.get('s');
+const base = `${BACKEND}/alta/${encodeURIComponent(w)}/${encodeURIComponent(s)}`;
+let form;
+
+(async () => {
+  const sub = document.getElementById('sub');
+  try {
+    const r = await fetch(`${base}/datos`);
+    if (!r.ok) { sub.textContent = 'Este enlace no es válido. Pide uno nuevo a tu negocio.'; return; }
+    const d = await r.json();
+    if (d.nombre) document.getElementById('titulo').textContent = `Hola, ${d.nombre}`;
+    if (!d.faltantes.length) { location.href = base; return; }
+    sub.textContent = `Para depositarte las propinas${d.negocio ? ' de ' + d.negocio : ''} necesitamos estos datos. Te toma unos 3 minutos.`;
+    form = KycForm.render(document.getElementById('campos'), d.faltantes, d.estados);
+    document.getElementById('form').style.display = 'block';
+  } catch (e) {
+    sub.textContent = 'Error de conexión. Intenta de nuevo en unos minutos.';
+  }
+})();
+
+async function enviar() {
+  const err = document.getElementById('err');
+  const datos = form.leer(err); if (!datos) return;
+  if (!document.getElementById('acepto-cobros').checked) { err.textContent = 'Para continuar acepta las comisiones y cobros.'; return; }
+  if (!document.getElementById('acepto-privacidad').checked) { err.textContent = 'Para continuar acepta el Aviso de privacidad.'; return; }
+  const btn = document.getElementById('btn');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    const r = await fetch(`${base}/datos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+    const d = await r.json();
+    if (!r.ok) { err.textContent = KycForm.mensajeError(d); btn.disabled = false; btn.textContent = 'Continuar'; return; }
+    location.href = d.onboarding_url;
+  } catch (e) {
+    err.textContent = 'Error de conexión. Intenta de nuevo.'; btn.disabled = false; btn.textContent = 'Continuar';
+  }
+}
+</script>
+</body>
+</html>
