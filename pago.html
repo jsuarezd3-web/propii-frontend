@@ -116,6 +116,7 @@
           <div style="text-align:center; font-size:12px; color:#9ca3af; margin:10px 0;" id="lbl-or">— o paga con tarjeta —</div>
         </div>
         <div id="card-element"></div>
+        <input id="receipt-email" type="email" inputmode="email" autocomplete="email" placeholder="Correo para tu comprobante (opcional)" style="width:100%; box-sizing:border-box; padding:12px; border-radius:8px; border:1px solid #d1d5db; background:#f9fafb; font-size:15px; font-family:inherit; color:#111827; margin-bottom:10px; outline:none;" />
         <div id="card-errors"></div>
 
         <button class="pay-btn" id="pay-btn" onclick="handlePay()">Pagar $103.90 MXN</button>
@@ -164,7 +165,10 @@ const t = {
     feedbackSent: '¡Gracias por tu comentario!',
     tipLine: 'Propina',
     serviceFee: 'Cargo de servicio digital',
-    total: 'Total'
+    total: 'Total',
+    email: 'Correo para tu comprobante (opcional)',
+    badEmail: 'Revisa tu correo o déjalo vacío.',
+    bankFail: 'Tu banco no confirmó el pago. Intenta de nuevo o usa otra tarjeta.'
   },
   en: {
     amount: 'How much would you like to leave?',
@@ -183,7 +187,10 @@ const t = {
     feedbackSent: 'Thank you for your feedback!',
     tipLine: 'Tip',
     serviceFee: 'Digital service fee',
-    total: 'Total'
+    total: 'Total',
+    email: 'Email for your receipt (optional)',
+    badEmail: 'Check your email or leave it blank.',
+    bankFail: 'Your bank did not confirm the payment. Try again or use another card.'
   }
 };
 
@@ -191,6 +198,7 @@ function setLang(lang) {
   currentLang = lang;
   const tx = t[lang];
   document.getElementById('custom-amount').placeholder = tx.otherAmount;
+  document.getElementById('receipt-email').placeholder = tx.email;
   document.getElementById('lbl-amount').textContent = tx.amount;
   document.getElementById('lbl-currency-note').textContent = tx.currencyNote;
   document.getElementById('lbl-card').textContent = tx.card;
@@ -304,6 +312,9 @@ async function handlePay() {
     return;
   }
 
+  const correo = correoComprobante();
+  if (!correo.ok) { document.getElementById('card-errors').textContent = t[currentLang].badEmail; return; }
+
   btn.disabled = true;
   btn.textContent = '...';
 
@@ -319,21 +330,38 @@ async function handlePay() {
     return;
   }
 
-  const res = await fetch(`https://propii-production.up.railway.app/tips/charge/${WORKER_ID}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ payment_method_id: paymentMethod.id, amount_mxn: amount })
-  });
+  const r = await cobrar(paymentMethod.id, amount, correo.email);
 
-  const data = await res.json();
-
-  if (res.ok) {
+  if (r.ok) {
     showSuccess(amount);
   } else {
-    document.getElementById('card-errors').textContent = data.detail || 'Error al procesar el pago';
+    document.getElementById('card-errors').textContent = r.error;
     btn.disabled = false;
     updatePayBtn();
   }
+}
+
+function correoComprobante() {
+  const v = document.getElementById('receipt-email').value.trim();
+  if (!v) return { ok: true, email: null };
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? { ok: true, email: v } : { ok: false };
+}
+
+// Cobra la propina; si el banco pide confirmación (3D Secure), la muestra y confirma con Propii.
+async function cobrar(paymentMethodId, amount, email, alResponder) {
+  const res = await fetch(`https://propii-production.up.railway.app/tips/charge/${WORKER_ID}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payment_method_id: paymentMethodId, amount_mxn: amount, email })
+  });
+  const data = await res.json();
+  if (alResponder) alResponder(res.ok);
+  if (!res.ok) return { ok: false, error: (typeof data.detail === 'string' && data.detail) || 'Error al procesar el pago' };
+  if (data.status !== 'requires_action') return { ok: true };
+  const { error } = await stripe.handleNextAction({ clientSecret: data.client_secret });
+  if (error) return { ok: false, error: t[currentLang].bankFail };
+  const conf = await fetch(`https://propii-production.up.railway.app/tips/${data.tip_id}/confirmar`, { method: 'POST' });
+  return conf.ok ? { ok: true } : { ok: false, error: t[currentLang].bankFail };
 }
 
 async function initPage() {
@@ -408,14 +436,12 @@ async function initPage() {
   paymentRequest.on('paymentmethod', async (ev) => {
     const custom = document.getElementById('custom-amount').value;
     const amount = parseFloat(custom || selectedAmount);
-    const res = await fetch(`https://propii-production.up.railway.app/tips/charge/${WORKER_ID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ payment_method_id: ev.paymentMethod.id, amount_mxn: amount })
-    });
-    const data = await res.json();
-    if (res.ok) { ev.complete('success'); showSuccess(amount); }
-    else { ev.complete('fail'); document.getElementById('card-errors').textContent = data.detail || 'Error al procesar'; }
+    const correo = correoComprobante();
+    // La hoja de Apple/Google Pay se cierra al responder Propii; si el banco pide confirmar, se muestra después.
+    const r = await cobrar(ev.paymentMethod.id, amount, correo.ok ? correo.email : (ev.payerEmail || null),
+                           ok => ev.complete(ok ? 'success' : 'fail'));
+    if (r.ok) showSuccess(amount);
+    else document.getElementById('card-errors').textContent = r.error;
   });
 
   setLang('es');
