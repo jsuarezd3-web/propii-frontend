@@ -177,6 +177,26 @@
     }
     .btn-add:hover { background: #EFF6FF; }
     select.split-input { background: #fff; }
+
+    /* Baja */
+    .btn-baja {
+      background: none; border: none; color: #dc2626; font-size: 12px;
+      cursor: pointer; font-family: inherit; padding: 0; margin-left: 14px;
+    }
+    #baja-dialog {
+      border: none; border-radius: 16px; padding: 1.25rem; margin: auto;
+      width: calc(100% - 2rem); max-width: 360px; color: #111827;
+    }
+    #baja-dialog::backdrop { background: rgba(0,0,0,0.4); }
+    #baja-dialog h3 { font-size: 17px; margin-bottom: 8px; }
+    #baja-dialog p { font-size: 14px; color: #374151; line-height: 1.45; margin-bottom: 10px; }
+    .baja-botones { display: flex; gap: 8px; }
+    .baja-botones button {
+      flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #d1d5db;
+      background: #fff; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
+    }
+    .baja-botones #baja-confirmar { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .baja-botones button:disabled { opacity: 0.6; cursor: default; }
   </style>
 </head>
 <body>
@@ -315,6 +335,17 @@
   </div>
 </div>
 
+<dialog id="baja-dialog">
+  <h3 id="baja-titulo"></h3>
+  <p>Dejará de estar en tu equipo y en el reparto. Si tenía un porcentaje, se divide entre los demás.</p>
+  <p>Su QR sigue siendo suyo y conserva sus propinas, pero ya no las verás en este panel.</p>
+  <div id="baja-error" class="error-msg"></div>
+  <div class="baja-botones">
+    <button onclick="document.getElementById('baja-dialog').close()">Cancelar</button>
+    <button id="baja-confirmar" onclick="confirmarBaja()">Dar de baja</button>
+  </div>
+</dialog>
+
 <script>
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -389,7 +420,7 @@ async function cargarDashboard() {
   document.getElementById('loading').style.display = 'none';
   document.getElementById('content').style.display = 'block';
   mostrarDashboard();
-  renderPeriodo('hoy');
+  renderPeriodo(periodoActual);
 }
 
 function renderPeriodo(periodo) {
@@ -441,7 +472,10 @@ function renderPeriodo(periodo) {
       </div>
       <div class="detail-row" id="detail-${w.id}">
         <span>Promedio por propina: <strong>$${w.cantidad > 0 ? (w.total_mxn / w.cantidad).toFixed(0) : 0} MXN</strong></span>
-        <a href="pago.html?id=${w.id}" target="_blank" style="color:#185FA5; font-size:12px; text-decoration:none;">Ver QR →</a>
+        <span>
+          <a href="pago.html?id=${w.id}" target="_blank" style="color:#185FA5; font-size:12px; text-decoration:none;">Ver QR →</a>
+          <button class="btn-baja" onclick="pedirBaja(${Number(w.id)})">Dar de baja</button>
+        </span>
       </div>
     `;
   }).join('');
@@ -451,6 +485,44 @@ function toggleDetalle(workerId) {
   const el = document.getElementById(`detail-${workerId}`);
   if (!el) return;
   el.classList.toggle('open');
+}
+
+// ── BAJA ─────────────────────────────────────────────────
+
+let bajaId = null;
+
+function pedirBaja(workerId) {
+  const w = allData.hoy.trabajadores.find(t => t.id === workerId);
+  if (!w) return;
+  bajaId = workerId;
+  document.getElementById('baja-titulo').textContent = `¿Dar de baja a ${w.nombre}?`;
+  document.getElementById('baja-error').textContent = '';
+  document.getElementById('baja-dialog').showModal();
+}
+
+async function confirmarBaja() {
+  const btn = document.getElementById('baja-confirmar');
+  const errEl = document.getElementById('baja-error');
+  errEl.textContent = '';
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${BACKEND}/hotels/${hotelId}/workers/${bajaId}/baja`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (res.status === 401) { document.getElementById('baja-dialog').close(); cerrarSesion(); return; }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      errEl.textContent = typeof data.detail === 'string' ? data.detail : 'No se pudo dar de baja. Intenta de nuevo.';
+      return;
+    }
+    document.getElementById('baja-dialog').close();
+    await cargarDashboard();
+  } catch (e) {
+    errEl.textContent = 'Sin conexión. Intenta de nuevo.';
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function cambiarPeriodo(periodo, el) {
@@ -540,6 +612,10 @@ async function cargarReparto() {
     });
     if (!res.ok) return;
     const data = await res.json();
+
+    // Empezar limpio: al volver a abrir la pestaña, las filas se duplicaban
+    document.getElementById('filas-rol').innerHTML = '';
+    document.getElementById('filas-empleado').innerHTML = '';
 
     // Seleccionar modo
     modoActual = data.modo || 'individual';
